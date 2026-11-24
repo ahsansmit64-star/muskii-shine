@@ -78,5 +78,5 @@ export const connectClerkAccount = createServerFn({ method: "POST" })
       full_name: [account.firstName, account.lastName].filter(Boolean).join(" ").slice(0, 100),
     }).eq("id", userId);
     if (profileError) throw new Error("Could not save your account profile.");
-    return { tokenHash: link.properties.hashed_token, userId };
+    return { tokenHash: link.properties.hashed_token, otpType: link.properties.verification_type, userId };
   });

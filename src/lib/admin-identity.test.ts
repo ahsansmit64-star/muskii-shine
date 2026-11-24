@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { isPrimaryAdmin, isReservedUsername, formatLockout } from "./admin-identity";
+
+describe("primary admin identity", () => {
+  it("permits only the verified primary email", () => {
+    expect(isPrimaryAdmin("naildairiesbymuskiii@gmail.com", true)).toBe(true);
+    expect(isPrimaryAdmin("naildairiesbymuskiii@gmail.com", false)).toBe(false);
+    expect(isPrimaryAdmin("admin_nbm_1@nailbymuskii.app", true)).toBe(false);
+    expect(isPrimaryAdmin(null, true)).toBe(false);
+  });
+  it("reserves the admin username case-insensitively", () => {
+    expect(isReservedUsername("Admin_NbM_1")).toBe(true);
+    expect(isReservedUsername("admin_nbm_1")).toBe(true);
+    expect(isReservedUsername("customer_one")).toBe(false);
+  });
+  it("counts down the requested 900-second interval", () => {
+    expect(formatLockout(900)).toBe("15:00");
+    expect(formatLockout(899)).toBe("14:59");
+    expect(formatLockout(0)).toBe("00:00");
+  });
+});

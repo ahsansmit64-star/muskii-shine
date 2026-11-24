@@ -67,7 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!token) throw new Error("Sign in again to continue.");
         const linked = await connect({ data: { token } });
         if (cancelled) return;
-        const { data, error } = await supabase.auth.verifyOtp({ token_hash: linked.tokenHash, type: "magiclink" });
+        const { data, error } = await supabase.auth.verifyOtp({ token_hash: linked.tokenHash, type: linked.otpType });
         if (error || !data.session || data.session.user.id !== linked.userId) throw new Error("Could not finish signing in.");
         const { data: validated, error: validationError } = await supabase.auth.getUser();
         if (validationError || !validated.user) throw new Error("Sign in again to continue.");

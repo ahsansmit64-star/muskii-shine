@@ -24,8 +24,11 @@ function AuthPage() {
     // never intercept passwords or count DOM error messages as security checks.
     const remove = clerk.addListener((resources) => {
       const signIn = resources.client?.signIn;
-      const raw = signIn as unknown as { lockoutExpiresInSeconds?: number } | undefined;
-      if (raw?.lockoutExpiresInSeconds) setUntil(Date.now() + raw.lockoutExpiresInSeconds * 1000);
+      const error = signIn?.firstFactorVerification.error;
+      if (error?.code !== "user_locked") return;
+      const meta = error.meta as Record<string, unknown> | undefined;
+      const seconds = meta?.["lockoutExpiresInSeconds"] ?? meta?.["lockout_expires_in_seconds"];
+      if (typeof seconds === "number" && seconds > 0) setUntil(Date.now() + seconds * 1000);
     });
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     setNow(Date.now());
@@ -34,6 +37,6 @@ function AuthPage() {
   const remaining = Math.max(0, Math.ceil((until - now) / 1000));
   return <main className="mx-auto flex max-w-lg flex-col items-center gap-4 px-4 py-12">
     {remaining > 0 ? <p role="alert" className="text-sm text-destructive">Too many failed login attempts. Please try again in {formatLockout(remaining)}.</p> : null}
-    <SignIn routing="hash" signUpUrl="/sign-up" fallbackRedirectUrl="/" />
+    {remaining === 0 ? <SignIn routing="hash" signUpUrl="/sign-up" fallbackRedirectUrl="/" /> : null}
   </main>;
 }

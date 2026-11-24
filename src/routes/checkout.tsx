@@ -141,7 +141,11 @@ function Checkout() {
     );
   }
 
-  if (!authLoading && !isLoggedIn) {
+  if (authLoading) {
+    return <main className="mx-auto max-w-md px-4 py-16 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin" aria-label="Checking your account" /></main>;
+  }
+
+  if (!isLoggedIn) {
     return (
       <main className="mx-auto max-w-md px-4 py-16 text-center">
         <h1 className="text-2xl font-bold">Sign in to check out</h1>
