@@ -105,7 +105,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       const primary = clerkUser?.primaryEmailAddress;
-      setIsAdmin(isPrimaryAdmin(primary?.emailAddress, primary?.verification?.status === "verified") && Boolean(roles?.some((r) => r.role === "admin")));
+      setIsAdmin(
+        isPrimaryAdmin(
+          primary?.emailAddress,
+          primary?.verification?.status === "verified",
+          clerkUser?.username,
+        ) && Boolean(roles?.some((r) => r.role === "admin")),
+      );
       void markPresence(userId, true);
     })();
     const timer = window.setInterval(() => void markPresence(userId, true), 60000);

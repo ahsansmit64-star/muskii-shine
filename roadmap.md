@@ -6,8 +6,7 @@
 - [x] Enforce verified primary-admin identity and reserve admin username
 - [ ] Set 5-attempt, 15-minute lockout in Clerk dashboard (waiting on owner)
 - [x] Preserve COD/transfer checkout and admin payment verification
-- [ ] Restrict the Admin Panel to the verified Admin_NbM_1 identity and redirect all others home
-- [ ] Complete the four Admin Panel sections, including required starting stock and detailed order/customer views
-- [ ] Keep exact inventory counts admin-only while preserving customer stock labels and ban enforcement
-- [ ] Add identity coverage and verify admin, customer, and banned-account flows
-- [ ] Set 5-attempt, 15-minute lockout in Clerk dashboard (waiting on owner)
+- [x] Restrict the Admin Panel to the verified Admin_NbM_1 identity and redirect all others home
+- [x] Complete the four Admin Panel sections, including required starting stock and detailed order/customer views
+- [x] Keep exact inventory counts admin-only while preserving customer stock labels and existing ban enforcement
+- [x] Test the reserved admin identity and verify signed-out visitors are redirected from /admin

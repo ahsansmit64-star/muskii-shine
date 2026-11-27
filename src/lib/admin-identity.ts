@@ -1,8 +1,12 @@
 export const ADMIN_USERNAME = "Admin_NbM_1";
 export const ADMIN_EMAIL = "naildairiesbymuskiii@gmail.com";
 
-export function isPrimaryAdmin(email: string | null | undefined, verified: boolean) {
-  return verified && email?.trim().toLowerCase() === ADMIN_EMAIL;
+export function isPrimaryAdmin(
+  email: string | null | undefined,
+  verified: boolean,
+  username: string | null | undefined,
+) {
+  return verified && email?.trim().toLowerCase() === ADMIN_EMAIL && isReservedUsername(username);
 }
 
 export function isReservedUsername(username: string | null | undefined) {

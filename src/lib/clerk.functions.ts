@@ -39,7 +39,7 @@ export const connectClerkAccount = createServerFn({ method: "POST" })
     const email = primary?.emailAddress.toLowerCase();
     const verified = primary?.verification?.status === "verified";
     if (!email || !verified) throw new Error("Verify your email address in Clerk before continuing.");
-    const admin = isPrimaryAdmin(email, verified);
+    const admin = isPrimaryAdmin(email, verified, account.username);
     if (isReservedUsername(account.username) && !admin) throw new Error("This username is reserved for the store administrator.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: mapping, error: mappingError } = await supabaseAdmin.from("clerk_accounts")

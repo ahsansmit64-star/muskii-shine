@@ -31,6 +31,8 @@ export function SiteHeader() {
           {isAdmin ? (
             <Link
               to="/admin"
+              aria-label="Admin Panel"
+              title="Admin Panel"
               className="inline-flex min-h-12 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-gold-deep hover:bg-secondary"
             >
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />

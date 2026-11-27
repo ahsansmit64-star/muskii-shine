@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { isPrimaryAdmin, isReservedUsername, formatLockout } from "./admin-identity";
 
 describe("primary admin identity", () => {
-  it("permits only the verified primary email", () => {
-    expect(isPrimaryAdmin("naildairiesbymuskiii@gmail.com", true)).toBe(true);
-    expect(isPrimaryAdmin("naildairiesbymuskiii@gmail.com", false)).toBe(false);
-    expect(isPrimaryAdmin("admin_nbm_1@nailbymuskii.app", true)).toBe(false);
-    expect(isPrimaryAdmin(null, true)).toBe(false);
+  it("permits only the verified primary email with the reserved admin username", () => {
+    expect(isPrimaryAdmin("naildairiesbymuskiii@gmail.com", true, "Admin_NbM_1")).toBe(true);
+    expect(isPrimaryAdmin("naildairiesbymuskiii@gmail.com", false, "Admin_NbM_1")).toBe(false);
+    expect(isPrimaryAdmin("admin_nbm_1@nailbymuskii.app", true, "Admin_NbM_1")).toBe(false);
+    expect(isPrimaryAdmin("naildairiesbymuskiii@gmail.com", true, "customer_one")).toBe(false);
+    expect(isPrimaryAdmin(null, true, "Admin_NbM_1")).toBe(false);
   });
   it("reserves the admin username case-insensitively", () => {
     expect(isReservedUsername("Admin_NbM_1")).toBe(true);
