@@ -7,6 +7,9 @@
 - [ ] Set 5-attempt, 15-minute lockout in Clerk dashboard (waiting on owner)
 - [x] Preserve COD/transfer checkout and admin payment verification
 - [x] Restrict the Admin Panel to the verified Admin_NbM_1 identity and redirect all others home
+- [ ] Allow Clerk sessions from validated Lovable preview subdomains without weakening token checks
+- [ ] Add optional per-product size and shape choices, editable product details, photo galleries, and confirmed deletion
+- [ ] Keep products visible when sold out, enforce tracked inventory during order placement, and retain payment review controls
 - [x] Complete the four Admin Panel sections, including required starting stock and detailed order/customer views
 - [x] Keep exact inventory counts admin-only while preserving customer stock labels and existing ban enforcement
 - [x] Test the reserved admin identity and verify signed-out visitors are redirected from /admin
