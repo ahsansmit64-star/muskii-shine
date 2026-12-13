@@ -21,6 +21,7 @@ export type Database = {
           user_id: string
           verified_email: string
         }
+        ComputedFields: never
         Insert: {
           clerk_id: string
           created_at?: string
@@ -54,8 +55,10 @@ export type Database = {
           name: string
           price_pkr: number
           shape: string
+          shape_options: string[]
           sizes: string[]
         }
+        ComputedFields: never
         Insert: {
           colors?: string[]
           created_at?: string
@@ -66,6 +69,7 @@ export type Database = {
           name: string
           price_pkr: number
           shape?: string
+          shape_options?: string[]
           sizes?: string[]
         }
         Update: {
@@ -78,6 +82,7 @@ export type Database = {
           name?: string
           price_pkr?: number
           shape?: string
+          shape_options?: string[]
           sizes?: string[]
         }
         Relationships: []
@@ -87,6 +92,7 @@ export type Database = {
           banned_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           banned_at?: string
           user_id: string
@@ -110,6 +116,7 @@ export type Database = {
           size: string
           unit_price_pkr: number
         }
+        ComputedFields: never
         Insert: {
           custom_mm?: string | null
           finish: string
@@ -169,6 +176,7 @@ export type Database = {
           total_pkr: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           area: string
           city: string
@@ -205,6 +213,43 @@ export type Database = {
         }
         Relationships: []
       }
+      product_catalog_overrides: {
+        Row: {
+          description: string
+          image_urls: string[]
+          is_active: boolean
+          name: string
+          price_pkr: number
+          product_ref: string
+          shapes: string[]
+          sizes: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          description?: string
+          image_urls?: string[]
+          is_active?: boolean
+          name: string
+          price_pkr: number
+          product_ref: string
+          shapes?: string[]
+          sizes?: string[]
+          updated_at?: string
+        }
+        Update: {
+          description?: string
+          image_urls?: string[]
+          is_active?: boolean
+          name?: string
+          price_pkr?: number
+          product_ref?: string
+          shapes?: string[]
+          sizes?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
       product_inventory: {
         Row: {
           oos_colors: string[]
@@ -213,6 +258,7 @@ export type Database = {
           stock: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           oos_colors?: string[]
           oos_sizes?: string[]
@@ -243,6 +289,7 @@ export type Database = {
           shape: string
           slug: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string
@@ -286,6 +333,7 @@ export type Database = {
           updated_at: string
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           discount_code?: string | null
@@ -326,7 +374,7 @@ export type Database = {
           email: string | null
           full_name: string
           id: string
-          items: Json
+          items: NonNullable<Json>
           payment_method: string
           payment_status: string
           phone: string
@@ -341,6 +389,7 @@ export type Database = {
           user_id: string
           voucher_code: string | null
         }
+        ComputedFields: never
         Insert: {
           area: string
           city: string
@@ -350,7 +399,7 @@ export type Database = {
           email?: string | null
           full_name: string
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           payment_method?: string
           payment_status?: string
           phone: string
@@ -374,7 +423,7 @@ export type Database = {
           email?: string | null
           full_name?: string
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           payment_method?: string
           payment_status?: string
           phone?: string
@@ -397,6 +446,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -418,6 +468,7 @@ export type Database = {
           spun_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           discount_percent?: number
           free_delivery?: boolean
@@ -447,6 +498,7 @@ export type Database = {
           user_id: string
           won_at: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           discount_percent?: number
@@ -475,7 +527,7 @@ export type Database = {
     }
     Functions: {
       get_stock_status: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           in_stock: boolean
           oos_colors: string[]
@@ -492,7 +544,7 @@ export type Database = {
       }
       is_banned: { Args: { _user_id: string }; Returns: boolean }
       perform_spin: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           already_spun: boolean
           discount_percent: number
@@ -500,8 +552,9 @@ export type Database = {
           prize_label: string
         }[]
       }
+      save_shop_order_with_stock: { Args: { p_order: Json }; Returns: Json }
       spin_wheel: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           cooling_down: boolean
           discount_code: string

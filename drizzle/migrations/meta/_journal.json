@@ -36,6 +36,20 @@
       "when": 1793628853996,
       "tag": "0004_clerk_verified_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797183745453,
+      "tag": "0005_product_options_overrides_atomic_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797183770740,
+      "tag": "0006_product_override_policy_performance",
+      "breakpoints": true
     }
   ]
 }

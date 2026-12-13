@@ -142,7 +142,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ClerkProvider publishableKey={publishableKey} signInUrl="/auth" signUpUrl="/sign-up" signInFallbackRedirectUrl="/" signUpFallbackRedirectUrl="/">
+      <ClerkProvider publishableKey={publishableKey} signInUrl="/auth" signUpUrl="/sign-up" signInFallbackRedirectUrl="/" signUpFallbackRedirectUrl="/" allowedRedirectOrigins={[/^https:\/\/[a-z0-9][a-z0-9-]*\.lovable\.app$/]}>
       <AuthProvider>
       <RewardProvider>
         <CartProvider>

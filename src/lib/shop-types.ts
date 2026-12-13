@@ -8,6 +8,9 @@ export type Product = {
   shape: string;
   finish: string;
   palette: string;
+  sizes?: string[];
+  shapes?: string[];
+  image_urls?: string[];
 };
 
 export const SIZES = ["XS", "S", "M", "L", "Custom"] as const;

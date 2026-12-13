@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
-import { setResponseHeader } from "@tanstack/react-start/server";
+import { getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { ADMIN_EMAIL, ADMIN_USERNAME, isPrimaryAdmin, isReservedUsername } from "@/lib/admin-identity";
+import { isAllowedClerkOrigin } from "@/lib/admin-identity";
 
 export const clerkConfiguration = createServerFn({ method: "GET" }).handler(() => {
   const publishableKey = process.env["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"];
@@ -17,14 +18,12 @@ export const connectClerkAccount = createServerFn({ method: "POST" })
     setResponseHeader("Cache-Control", "no-store");
     const secretKey = process.env["CLERK_SECRET_KEY"];
     if (!secretKey) throw new Error("Clerk sign-in is not configured.");
+    const origin = getRequestHeader("origin");
+    if (!isAllowedClerkOrigin(origin)) throw new Error("Sign in from the Nail by Muskii website or an approved preview.");
     const { verifyToken, createClerkClient } = await import("@clerk/backend");
     const claims = await verifyToken(data.token, {
       secretKey,
-      authorizedParties: [
-        "http://localhost:8080",
-        "https://muskii-shine.lovable.app",
-        "https://id-preview--5d5ff795-0a85-4fbd-a04d-7df564bd630d.lovable.app",
-      ],
+      authorizedParties: [origin],
     });
     if (!claims.sub || typeof claims.sid !== "string") throw new Error("Sign in again to continue.");
     const clerk = createClerkClient({ secretKey });
