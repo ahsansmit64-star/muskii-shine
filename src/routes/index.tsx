@@ -5,9 +5,11 @@ import { RippleBackground } from "@/components/RippleBackground";
 import { ProductDialog } from "@/components/ProductDialog";
 import { Button } from "@/components/ui/button";
 import { MOCK_PRODUCTS, suggestFor } from "@/lib/mock-catalog";
-import { CATALOG_CHANGED_EVENT, isProductInStock, loadCustomProducts } from "@/lib/mock-store";
+import { CATALOG_CHANGED_EVENT, getInventory, loadCatalogProducts } from "@/lib/mock-store";
 import { formatPKR } from "@/lib/money";
 import type { Product } from "@/lib/shop-types";
+import { ProductGallery } from "@/components/ProductGallery";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -37,7 +39,7 @@ function Home() {
 
   useEffect(() => {
     const refresh = () => {
-      setCustomProducts(loadCustomProducts());
+      setCustomProducts(loadCatalogProducts());
       setStockVersion((v) => v + 1);
     };
     refresh();
@@ -87,24 +89,14 @@ function Home() {
 
         <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-stock-version={stockVersion}>
           {products.map((product, index) => {
-            const inStock = isProductInStock(product.id);
+            const stock = getInventory(product.id).stock;
+            const inStock = stock === null || stock === undefined || stock > 0;
+            const photos = product.image_urls?.length ? product.image_urls : [product.image_url];
             return (
               <li key={product.id}>
-                <button
-                  type="button"
-                  onClick={() => inStock && setSelected(product)}
-                  disabled={!inStock}
-                  className="group block w-full rounded-lg border border-border bg-card p-3 text-left transition-colors hover:border-gold-deep disabled:cursor-not-allowed disabled:opacity-70"
-                >
+                <article className="rounded-md border border-border bg-card p-3 transition-colors hover:border-gold-deep">
                   <div className="relative">
-                    <img
-                      src={product.image_url}
-                      alt={`${product.name} press-on nail set`}
-                      width={1024}
-                      height={1024}
-                      loading={index < 3 ? "eager" : "lazy"}
-                      className="aspect-square w-full rounded-md object-cover no-select"
-                    />
+                    <ProductGallery images={photos} name={product.name} compact />
                     <span
                       className={`absolute left-2 top-2 rounded-md px-2 py-0.5 text-xs font-bold ${
                         inStock ? "bg-gold text-accent-foreground" : "bg-destructive text-destructive-foreground"
@@ -114,13 +106,14 @@ function Home() {
                     </span>
                   </div>
                   <h3 className="mt-3 text-base font-semibold">{product.name}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {product.shape} · {product.finish}
-                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">{[product.shape, product.finish].filter(Boolean).join(" · ")}</p>
                   <p className="mt-2 text-sm font-bold text-gold-deep">
                     {formatPKR(product.price_pkr)}
                   </p>
-                </button>
+                  <Button size="touch" variant={inStock ? "default" : "outline"} className="mt-3 w-full" onClick={() => setSelected(product)}>
+                    {inStock ? "Choose set" : "View details"}
+                  </Button>
+                </article>
               </li>
             );
           })}

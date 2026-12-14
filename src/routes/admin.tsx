@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router";
-import { Fragment, useCallback, useEffect, useState, type ChangeEvent } from "react";
-import { Boxes, ClipboardList, PackagePlus, UsersRound } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { Boxes, ClipboardList, PackagePlus, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -12,8 +12,20 @@ import { MOCK_PRODUCTS } from "@/lib/mock-catalog";
 import { refreshCatalog } from "@/lib/mock-store";
 import { formatPKR } from "@/lib/money";
 import { isPrimaryAdmin } from "@/lib/admin-identity";
+import { SHAPES, SIZES, type Product } from "@/lib/shop-types";
+import { ProductGallery } from "@/components/ProductGallery";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
-const ADD_PRODUCT_SIZES = ["S", "M", "L", "Custom"] as const;
+const ADD_PRODUCT_SIZES = ["XS", "S", "M", "L"] as const;
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
@@ -150,7 +162,8 @@ function AddProduct() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
-  const [sizes, setSizes] = useState<string[]>([...ADD_PRODUCT_SIZES]);
+  const [sizes, setSizes] = useState<string[]>([]);
+  const [shapes, setShapes] = useState<string[]>([]);
   const [colors, setColors] = useState("");
   const [stock, setStock] = useState("");
   const [images, setImages] = useState<string[]>([]);
@@ -171,12 +184,11 @@ function AddProduct() {
       !Number.isInteger(p) ||
       p <= 0 ||
       images.length === 0 ||
-      sizes.length === 0 ||
       stock.trim() === "" ||
       !Number.isInteger(initialStock) ||
       initialStock < 0
     ) {
-      toast.error("Add a name, photo, price, at least one size, and a whole-number starting stock.");
+      toast.error("Add a name, photo, price, and a whole-number starting stock.");
       return;
     }
     setBusy(true);
@@ -188,6 +200,9 @@ function AddProduct() {
         price_pkr: p,
         image_urls: images,
         sizes,
+        shape_options: shapes,
+        shape: shapes[0] ?? "",
+        finish: "Glossy",
         colors: colors.split(",").map((c) => c.trim()).filter(Boolean).slice(0, 12),
       })
       .select("id")
@@ -214,6 +229,8 @@ function AddProduct() {
     setName("");
     setDescription("");
     setPrice("");
+    setSizes([]);
+    setShapes([]);
     setColors("");
     setStock("");
     setImages([]);
@@ -246,7 +263,7 @@ function AddProduct() {
       <Field label="Product name"><Input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /></Field>
       <Field label="Description"><Textarea value={description} maxLength={1000} onChange={(e) => setDescription(e.target.value)} /></Field>
       <Field label="Base price (PKR)"><Input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} /></Field>
-      <Field label="Available sizes">
+      <Field label="Available sizes (optional)">
         <div className="flex flex-wrap gap-2">
           {ADD_PRODUCT_SIZES.map((s) => (
             <Button
@@ -257,6 +274,21 @@ function AddProduct() {
               size="touch"
             >
               {s}
+            </Button>
+          ))}
+        </div>
+      </Field>
+      <Field label="Available shapes (optional)">
+        <div className="flex flex-wrap gap-2">
+          {SHAPES.map((shapeOption) => (
+            <Button
+              key={shapeOption}
+              type="button"
+              onClick={() => setShapes(shapes.includes(shapeOption) ? shapes.filter((x) => x !== shapeOption) : [...shapes, shapeOption])}
+              variant={shapes.includes(shapeOption) ? "secondary" : "outline"}
+              size="touch"
+            >
+              {shapeOption}
             </Button>
           ))}
         </div>

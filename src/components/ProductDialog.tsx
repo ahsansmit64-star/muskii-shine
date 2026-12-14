@@ -7,6 +7,8 @@ import { formatPKR } from "@/lib/money";
 import { cleanText } from "@/lib/sanitize";
 import { SIZES, SHAPES, FINISHES, type Product } from "@/lib/shop-types";
 import { getInventory } from "@/lib/mock-store";
+import { hasConfiguredChoices } from "@/lib/catalog-rules";
+import { ProductGallery } from "@/components/ProductGallery";
 
 function OptionRow({
   label,
@@ -75,7 +77,16 @@ export function ProductDialog({
 
   const inventory = getInventory(product.id);
   const oosSizes = inventory.oosSizes;
-  const effectiveSize = oosSizes.includes(size) ? (SIZES.find((s) => !oosSizes.includes(s)) ?? "M") : size;
+  const configuredSizes = product.sizes ?? [];
+  const configuredShapes = product.shapes ?? [];
+  const effectiveSize = configuredSizes.length
+    ? (oosSizes.includes(size) ? (configuredSizes.find((s) => !oosSizes.includes(s)) ?? configuredSizes[0] ?? "") : size)
+    : "";
+  const effectiveShape = configuredShapes.length && !configuredShapes.includes(shape)
+    ? (configuredShapes[0] ?? "")
+    : shape;
+  const images = product.image_urls?.length ? product.image_urls : [product.image_url];
+  const inStock = inventory.stock === null || inventory.stock === undefined || inventory.stock > 0;
 
   return (
     <Dialog open={Boolean(product)} onOpenChange={onOpenChange}>
@@ -85,19 +96,12 @@ export function ProductDialog({
           <DialogDescription>{product.description}</DialogDescription>
         </DialogHeader>
 
-        <img
-          src={product.image_url}
-          alt={product.name}
-          width={1024}
-          height={1024}
-          loading="lazy"
-          className="aspect-square w-full rounded-lg object-cover no-select"
-        />
+        <ProductGallery images={images} name={product.name} />
 
         <p className="text-lg font-bold text-gold-deep">{formatPKR(product.price_pkr)}</p>
 
         <div className="grid gap-4">
-          <OptionRow label="Size" options={SIZES} value={effectiveSize} onChange={setSize} disabledOptions={oosSizes} />
+          {hasConfiguredChoices(configuredSizes) ? <OptionRow label="Size" options={configuredSizes} value={effectiveSize} onChange={setSize} disabledOptions={oosSizes} /> : null}
           {effectiveSize === "Custom" ? (
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -113,14 +117,14 @@ export function ProductDialog({
               />
             </label>
           ) : null}
-          <OptionRow label="Shape" options={SHAPES} value={shape} onChange={setShape} />
+          {hasConfiguredChoices(configuredShapes) ? <OptionRow label="Shape" options={configuredShapes} value={effectiveShape} onChange={setShape} /> : null}
           <OptionRow label="Finish" options={FINISHES} value={finish} onChange={setFinish} />
         </div>
 
         <Button
           size="touch"
           className="w-full"
-          disabled={effectiveSize === "Custom" && cleanText(customMm, 60).length < 3}
+          disabled={!inStock || (effectiveSize === "Custom" && cleanText(customMm, 60).length < 3)}
           onClick={() => {
             add({
               productId: product.id,
@@ -131,7 +135,7 @@ export function ProductDialog({
               quantity: 1,
               size: effectiveSize,
               customMm: effectiveSize === "Custom" ? cleanText(customMm, 60) : null,
-              shape,
+              shape: effectiveShape,
               finish,
             });
             onOpenChange(false);

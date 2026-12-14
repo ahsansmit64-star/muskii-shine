@@ -25,6 +25,7 @@ export type Voucher = {
 
 export type CustomProduct = Product & {
   sizes: string[];
+  shapes: string[];
   colors: string[];
   image_urls: string[];
 };
@@ -58,6 +59,8 @@ export function formatCountdown(ms: number): string {
 
 let customProducts: CustomProduct[] = [];
 let inventory: Record<string, InventoryEntry> = {};
+let hiddenBuiltInIds = new Set<string>();
+let catalogOverrides = new Map<string, Omit<Product, "id" | "slug" | "image_url" | "shape" | "finish" | "palette"> & { id: string }>();
 let loading: Promise<void> | null = null;
 
 function emit() {
@@ -67,10 +70,12 @@ function emit() {
 export function refreshCatalog(): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   loading = (async () => {
-    const [{ data: products }, { data: stock }] = await Promise.all([
+    const [{ data: products }, { data: overrides }, { data: stock }] = await Promise.all([
       supabase.from("custom_products").select("*").order("created_at", { ascending: false }),
+      supabase.from("product_catalog_overrides").select("*").order("updated_at", { ascending: false }),
       supabase.rpc("get_stock_status"),
     ]);
+    const overrideMap = new Map((overrides ?? []).map((p) => [p.product_ref, p]));
     customProducts = (products ?? []).map((p) => ({
       id: p.id,
       slug: p.id,
@@ -83,6 +88,7 @@ export function refreshCatalog(): Promise<void> {
       finish: p.finish,
       palette: p.colors[0] ?? "nude",
       sizes: p.sizes,
+      shapes: p.shape_options,
       colors: p.colors,
     }));
     const next: Record<string, InventoryEntry> = {};
@@ -94,6 +100,35 @@ export function refreshCatalog(): Promise<void> {
       };
     }
     inventory = next;
+    const overriddenProducts = [...overrideMap.values()]
+      .filter((entry) => entry.is_active)
+      .map((entry) => {
+        const base = MOCK_PRODUCTS.find((p) => p.id === entry.product_ref);
+        if (!base) return null;
+        return {
+          ...base,
+          name: entry.name,
+          description: entry.description,
+          price_pkr: entry.price_pkr,
+          sizes: entry.sizes,
+          shapes: entry.shapes,
+          shape: entry.shapes[0] ?? "",
+          image_url: entry.image_urls[0] ?? base.image_url,
+          image_urls: entry.image_urls.length ? entry.image_urls : [base.image_url],
+        } satisfies Product;
+      })
+      .filter((product): product is Product => product !== null);
+    customProducts = [...customProducts, ...overriddenProducts];
+    hiddenBuiltInIds = new Set([...overrideMap.values()].filter((entry) => !entry.is_active).map((entry) => entry.product_ref));
+    catalogOverrides = new Map([...overrideMap.entries()].map(([id, entry]) => [id, {
+      id,
+      name: entry.name,
+      description: entry.description,
+      price_pkr: entry.price_pkr,
+      sizes: entry.sizes,
+      shapes: entry.shapes,
+      image_urls: entry.image_urls,
+    }]));
     emit();
   })().catch(() => undefined);
   return loading;
@@ -103,6 +138,21 @@ if (typeof window !== "undefined") void refreshCatalog();
 
 export function loadCustomProducts(): CustomProduct[] {
   return customProducts;
+}
+
+export function loadCatalogProducts(): Product[] {
+  const overridden = new Map(customProducts.filter((product) => MOCK_PRODUCTS.some((base) => base.id === product.id)).map((product) => [product.id, product]));
+  return [
+    ...customProducts.filter((product) => !MOCK_PRODUCTS.some((base) => base.id === product.id)),
+    ...MOCK_PRODUCTS.filter((product) => !hiddenBuiltInIds.has(product.id)).map((product) => {
+      const saved = overridden.get(product.id);
+      return saved ? { ...product, ...saved, shape: saved.shapes?.[0] ?? "" } : product;
+    }),
+  ];
+}
+
+export function getCatalogOverride(productId: string) {
+  return catalogOverrides.get(productId) ?? null;
 }
 
 export function getInventory(productId: string): InventoryEntry {
