@@ -312,99 +312,174 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 /* ---------- Tab 2: Inventory ---------- */
 
 type InvRow = { product_ref: string; stock: number | null; oos_sizes: string[]; oos_colors: string[] };
+type EditableProduct = {
+  id: string; name: string; description: string; price_pkr: number; sizes: string[]; shapes: string[];
+  colors: string[]; image_urls: string[]; image_url: string; shape: string; finish: string; palette: string;
+  source: "custom" | "built-in"; visible: boolean;
+};
+type ProductField = "name" | "description" | "price_pkr" | "sizes" | "shapes" | "image_urls";
 
 function Inventory() {
-  const [products, setProducts] = useState<{ id: string; name: string; sizes: string[]; colors: string[] }[]>([]);
-  const [inv, setInv] = useState<Record<string, InvRow>>({});
+  const [products, setProducts] = useState<EditableProduct[]>([]);
+  const [inventory, setInventory] = useState<Record<string, InvRow>>({});
   const [selected, setSelected] = useState("");
+  const [draft, setDraft] = useState<EditableProduct | null>(null);
+  const [changed, setChanged] = useState<Set<ProductField>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const load = useCallback(async () => {
-    const [{ data: custom }, { data: rows }] = await Promise.all([
-      supabase.from("custom_products").select("id,name,sizes,colors").order("created_at", { ascending: false }),
+    const [{ data: custom }, { data: overrides }, { data: stock }] = await Promise.all([
+      supabase.from("custom_products").select("*").order("created_at", { ascending: false }),
+      supabase.from("product_catalog_overrides").select("*"),
       supabase.from("product_inventory").select("*"),
     ]);
-    setProducts([
-      ...(custom ?? []).map((c) => ({ ...c, name: `${c.name} (added)` })),
-      ...MOCK_PRODUCTS.map((p) => ({ id: p.id, name: `${p.name} · ${p.shape}`, sizes: ["XS", "S", "M", "L"], colors: [p.palette] })),
-    ]);
-    setInv(Object.fromEntries((rows ?? []).map((r) => [r.product_ref, r])));
-  }, []);
-  useEffect(() => void load(), [load]);
-
-  const product = products.find((p) => p.id === selected);
-  const row: InvRow = inv[selected] ?? { product_ref: selected, stock: null, oos_sizes: [], oos_colors: [] };
-
-  const updateDraft = (patch: Partial<InvRow>) => {
-    if (!selected) return;
-    setInv((current) => ({
-      ...current,
-      [selected]: {
-        ...(current[selected] ?? { product_ref: selected, stock: null, oos_sizes: [], oos_colors: [] }),
-        ...patch,
-      },
+    const overrideMap = new Map((overrides ?? []).map((entry) => [entry.product_ref, entry]));
+    const customRows: EditableProduct[] = (custom ?? []).map((entry) => ({
+      id: entry.id, name: entry.name, description: entry.description, price_pkr: entry.price_pkr,
+      sizes: entry.sizes, shapes: entry.shape_options, colors: entry.colors, image_urls: entry.image_urls,
+      image_url: entry.image_urls[0] ?? "", shape: entry.shape_options[0] ?? "", finish: entry.finish,
+      palette: entry.colors[0] ?? "nude", source: "custom", visible: true,
     }));
+    const builtInRows: EditableProduct[] = MOCK_PRODUCTS.map((base) => {
+      const saved = overrideMap.get(base.id);
+      return {
+        ...base, name: saved?.name ?? base.name, description: saved?.description ?? base.description,
+        price_pkr: saved?.price_pkr ?? base.price_pkr, sizes: saved?.sizes ?? [], shapes: saved?.shapes ?? [],
+        image_urls: saved?.image_urls?.length ? saved.image_urls : [base.image_url],
+        image_url: saved?.image_urls?.[0] ?? base.image_url, shape: saved?.shapes?.[0] ?? "",
+        source: "built-in", visible: saved?.is_active ?? true,
+      };
+    });
+    setProducts([...customRows, ...builtInRows]);
+    setInventory(Object.fromEntries((stock ?? []).map((entry) => [entry.product_ref, entry])));
+  }, []);
+
+  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    const chosen = products.find((product) => product.id === selected) ?? null;
+    setDraft(chosen ? { ...chosen, sizes: [...chosen.sizes], shapes: [...chosen.shapes], image_urls: [...chosen.image_urls] } : null);
+    setChanged(new Set());
+  }, [products, selected]);
+
+  const row = inventory[selected] ?? { product_ref: selected, stock: null, oos_sizes: [], oos_colors: [] };
+  const photos = draft?.image_urls.length ? draft.image_urls : draft?.image_url ? [draft.image_url] : [];
+  const updateProduct = (field: ProductField, value: string | number | string[]) => {
+    setDraft((current) => current ? { ...current, [field]: value } : current);
+    setChanged((current) => new Set(current).add(field));
+  };
+  const toggle = (list: string[], value: string) => list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+
+  const addPhotos = async (files: FileList | null) => {
+    if (!files || !draft) return;
+    const accepted = Array.from(files).filter((file) => file.type.startsWith("image/") && file.size <= 5 * 1024 * 1024);
+    const room = Math.max(0, 6 - photos.length);
+    if (accepted.length > room) toast.info("Up to 6 product photos can be saved.");
+    const appended = await Promise.all(accepted.slice(0, room).map(resizeImage));
+    if (appended.length) updateProduct("image_urls", [...photos, ...appended]);
   };
 
-  const [saving, setSaving] = useState(false);
   const save = async () => {
-    if (!selected) return;
+    if (!draft || !selected) return;
+    if (changed.has("name") && draft.name.trim().length < 2) return void toast.error("Product name must have at least two characters.");
+    if (changed.has("price_pkr") && (!Number.isInteger(draft.price_pkr) || draft.price_pkr < 100)) return void toast.error("Enter a valid product price.");
     setSaving(true);
-    const { error } = await supabase.from("product_inventory").upsert({ ...row, updated_at: new Date().toISOString() });
-    setSaving(false);
-    if (error) toast.error("Could not save stock.");
-    else {
-      toast.success("Stock settings saved.");
-      void refreshCatalog();
+    let error = null;
+    if (changed.size > 0) {
+      if (draft.source === "custom") {
+        const patch: Record<string, unknown> = {};
+        if (changed.has("name")) patch.name = draft.name.trim().slice(0, 100);
+        if (changed.has("description")) patch.description = draft.description.trim().slice(0, 1000);
+        if (changed.has("price_pkr")) patch.price_pkr = draft.price_pkr;
+        if (changed.has("sizes")) patch.sizes = draft.sizes;
+        if (changed.has("shapes")) { patch.shape_options = draft.shapes; patch.shape = draft.shapes[0] ?? ""; }
+        if (changed.has("image_urls")) patch.image_urls = draft.image_urls;
+        const result = await supabase.from("custom_products").update(patch).eq("id", selected);
+        error = result.error;
+      } else {
+        const patch: Record<string, unknown> = { product_ref: selected, is_active: true };
+        for (const field of changed) {
+          if (field === "name") patch.name = draft.name.trim().slice(0, 100);
+          if (field === "description") patch.description = draft.description.trim().slice(0, 1000);
+          if (field === "price_pkr") patch.price_pkr = draft.price_pkr;
+          if (field === "sizes") patch.sizes = draft.sizes;
+          if (field === "shapes") patch.shapes = draft.shapes;
+          if (field === "image_urls") patch.image_urls = draft.image_urls;
+        }
+        const result = await supabase.from("product_catalog_overrides").upsert(patch);
+        error = result.error;
+      }
     }
+    if (!error) {
+      const result = await supabase.from("product_inventory").upsert({ ...row, updated_at: new Date().toISOString() });
+      error = result.error;
+    }
+    setSaving(false);
+    if (error) return void toast.error("Could not save the product changes.");
+    toast.success("Product and inventory saved.");
+    await load();
+    await refreshCatalog();
   };
 
-  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const removeProduct = async () => {
+    if (!draft) return;
+    setSaving(true);
+    const removed = draft.source === "custom"
+      ? await supabase.from("custom_products").delete().eq("id", selected)
+      : await supabase.from("product_catalog_overrides").upsert({ product_ref: selected, name: draft.name, description: draft.description, price_pkr: draft.price_pkr, sizes: draft.sizes, shapes: draft.shapes, image_urls: draft.image_urls, is_active: false });
+    if (removed.error) { setSaving(false); return void toast.error("Could not remove this product from the store."); }
+    if (draft.source === "custom") await supabase.from("product_inventory").delete().eq("product_ref", selected);
+    setSaving(false);
+    setDeleteOpen(false);
+    setSelected("");
+    toast.success("Product removed from the store.");
+    await load();
+    await refreshCatalog();
+  };
+
+  const selectedProduct = products.find((product) => product.id === selected);
+  const previewProduct = useMemo<Product | null>(() => draft ? ({
+    id: draft.id, slug: draft.id, name: draft.name, description: draft.description, price_pkr: draft.price_pkr,
+    image_url: draft.image_urls[0] ?? draft.image_url, image_urls: draft.image_urls, shape: draft.shapes[0] ?? "",
+    shapes: draft.shapes, sizes: draft.sizes, finish: draft.finish, palette: draft.palette,
+  }) : null, [draft]);
 
   return (
-    <div className="max-w-xl space-y-4">
+    <div className="max-w-3xl space-y-4">
       <h2 className="text-lg font-bold">Customize products & inventory</h2>
-      <select
-        value={selected}
-        onChange={(e) => setSelected(e.target.value)}
-        className="min-h-12 w-full rounded-md border border-input bg-background px-3 text-sm"
-      >
+      <select aria-label="Choose a product to customize" value={selected} onChange={(event) => setSelected(event.target.value)} className="min-h-12 w-full rounded-md border border-input bg-background px-3 text-sm">
         <option value="">Choose a product…</option>
-        {products.map((p) => (
-          <option key={p.id} value={p.id}>{p.name}</option>
-        ))}
+        {products.map((product) => <option key={product.id} value={product.id}>{product.name}{product.visible ? "" : " (removed from store)"}</option>)}
       </select>
-      {product ? (
-        <div className="space-y-4 border-t border-border pt-4">
-          <Field label="Stock count (empty = unlimited)">
-            <Input
-              inputMode="numeric"
-              value={row.stock ?? ""}
-              onChange={(e) => {
-                const v = e.target.value.replace(/\D/g, "");
-                updateDraft({ stock: v === "" ? null : Number(v) });
-              }}
-            />
-          </Field>
-          <Field label="Mark sizes out of stock">
-            <div className="flex flex-wrap gap-2">
-              {product.sizes.map((s) => (
-                <Button key={s} type="button" variant={row.oos_sizes.includes(s) ? "destructive" : "outline"} size="touch" onClick={() => updateDraft({ oos_sizes: toggle(row.oos_sizes, s) })}>
-                  {s}
-                </Button>
-              ))}
-            </div>
-          </Field>
-          <Field label="Mark colors out of stock">
-            <div className="flex flex-wrap gap-2">
-              {product.colors.map((c) => (
-                <Button key={c} type="button" variant={row.oos_colors.includes(c) ? "destructive" : "outline"} size="touch" onClick={() => updateDraft({ oos_colors: toggle(row.oos_colors, c) })}>
-                  {c}
-                </Button>
-              ))}
-            </div>
-          </Field>
-          <p className="text-xs text-muted-foreground">Customers only see “In Stock” or “Out of Stock”.</p>
-          <Button size="touch" onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save inventory"}</Button>
+      {draft && selectedProduct ? (
+        <div className="grid gap-6 border-t border-border pt-4 lg:grid-cols-2">
+          <div className="space-y-4">
+            <h3 className="font-semibold">Product details</h3>
+            <Field label="Product name"><Input value={draft.name} maxLength={100} onChange={(event) => updateProduct("name", event.target.value)} /></Field>
+            <Field label="Description"><Textarea value={draft.description} maxLength={1000} onChange={(event) => updateProduct("description", event.target.value)} /></Field>
+            <Field label="Price (PKR)"><Input inputMode="numeric" value={String(draft.price_pkr)} onChange={(event) => updateProduct("price_pkr", Number(event.target.value.replace(/\D/g, "")))} /></Field>
+            <Field label="Available sizes (optional)"><div className="flex flex-wrap gap-2">{ADD_PRODUCT_SIZES.map((option) => <Button key={option} type="button" size="touch" variant={draft.sizes.includes(option) ? "secondary" : "outline"} onClick={() => updateProduct("sizes", toggle(draft.sizes, option))}>{option}</Button>)}</div></Field>
+            <Field label="Available shapes (optional)"><div className="flex flex-wrap gap-2">{SHAPES.map((option) => <Button key={option} type="button" size="touch" variant={draft.shapes.includes(option) ? "secondary" : "outline"} onClick={() => updateProduct("shapes", toggle(draft.shapes, option))}>{option}</Button>)}</div></Field>
+            <Field label="Admin-only stock count (empty = unlimited)"><Input inputMode="numeric" value={row.stock ?? ""} onChange={(event) => { const next = event.target.value.replace(/\D/g, ""); setInventory((current) => ({ ...current, [selected]: { ...row, stock: next === "" ? null : Number(next) } })); }} /></Field>
+            {draft.sizes.length ? <Field label="Mark sizes out of stock"><div className="flex flex-wrap gap-2">{draft.sizes.map((size) => <Button key={size} type="button" size="touch" variant={row.oos_sizes.includes(size) ? "destructive" : "outline"} onClick={() => setInventory((current) => ({ ...current, [selected]: { ...row, oos_sizes: toggle(row.oos_sizes, size) } }))}>{size}</Button>)}</div></Field> : null}
+            {draft.colors.length ? <Field label="Mark colors out of stock"><div className="flex flex-wrap gap-2">{draft.colors.map((color) => <Button key={color} type="button" size="touch" variant={row.oos_colors.includes(color) ? "destructive" : "outline"} onClick={() => setInventory((current) => ({ ...current, [selected]: { ...row, oos_colors: toggle(row.oos_colors, color) } }))}>{color}</Button>)}</div></Field> : null}
+            <p className="text-xs text-muted-foreground">Customers only see whether this product is available.</p>
+          </div>
+          <div className="space-y-4">
+            <h3 className="font-semibold">Store preview & photos</h3>
+            {previewProduct ? <article className="rounded-md border border-border bg-card p-3"><ProductGallery images={photos} name={draft.name} compact /><h4 className="mt-3 font-semibold">{draft.name}</h4><p className="mt-1 text-sm text-muted-foreground">{draft.description}</p><p className="mt-2 text-sm font-bold text-gold-deep">{formatPKR(draft.price_pkr)}</p><p className="mt-1 text-xs text-muted-foreground">{[draft.sizes.length ? `${draft.sizes.length} sizes` : "No size choices", draft.shapes.length ? draft.shapes.join(", ") : "No shape choices"].join(" · ")}</p></article> : null}
+            <div className="flex flex-wrap gap-2">{photos.map((src, index) => <div key={`${index}-${src.slice(0, 20)}`} className="relative h-20 w-20 overflow-hidden rounded-md border border-border"><img src={src} alt={`${draft.name} photo ${index + 1}`} className="h-full w-full object-cover" /><Button type="button" size="icon" variant="destructive" aria-label={`Remove photo ${index + 1}`} onClick={() => updateProduct("image_urls", photos.filter((_, photoIndex) => photoIndex !== index))} className="absolute right-0 top-0 h-7 w-7 rounded-none"><X className="h-4 w-4" aria-hidden="true" /></Button></div>)}</div>
+            <label className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-md border border-border px-4 text-sm font-medium hover:bg-secondary">Add more photos<input type="file" accept="image/*" multiple className="sr-only" aria-label="Add more product photos" onChange={(event) => { void addPhotos(event.target.files); event.target.value = ""; }} /></label>
+            <p className="text-xs text-muted-foreground">Up to 6 photos; images must be under 5 MB each.</p>
+          </div>
+          <div className="flex flex-wrap gap-3 lg:col-span-2">
+            <Button size="touch" onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button>
+            {!draft.visible ? <Button size="touch" variant="outline" disabled={saving} onClick={() => setProducts((current) => current.map((product) => product.id === selected ? { ...product, visible: true } : product))}>Restore to store</Button> : null}
+            <Button size="touch" variant="destructive" disabled={saving} onClick={() => setDeleteOpen(true)}>Delete Product</Button>
+          </div>
+          <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete Product</AlertDialogTitle><AlertDialogDescription>Are you sure you want to permanently delete {draft.name}? This action cannot be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={(event) => { event.preventDefault(); void removeProduct(); }}>Confirm Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+          </AlertDialog>
         </div>
       ) : null}
     </div>
