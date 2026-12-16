@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router";
-import { Fragment, useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { Fragment, useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { Boxes, ClipboardList, PackagePlus, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,7 +12,7 @@ import { MOCK_PRODUCTS } from "@/lib/mock-catalog";
 import { refreshCatalog } from "@/lib/mock-store";
 import { formatPKR } from "@/lib/money";
 import { isPrimaryAdmin } from "@/lib/admin-identity";
-import { SHAPES, SIZES, type Product } from "@/lib/shop-types";
+import { SHAPES } from "@/lib/shop-types";
 import { ProductGallery } from "@/components/ProductGallery";
 import {
   AlertDialog,
@@ -387,24 +387,27 @@ function Inventory() {
     let error = null;
     if (changed.size > 0) {
       if (draft.source === "custom") {
-        const patch: Record<string, unknown> = {};
-        if (changed.has("name")) patch.name = draft.name.trim().slice(0, 100);
-        if (changed.has("description")) patch.description = draft.description.trim().slice(0, 1000);
-        if (changed.has("price_pkr")) patch.price_pkr = draft.price_pkr;
-        if (changed.has("sizes")) patch.sizes = draft.sizes;
-        if (changed.has("shapes")) { patch.shape_options = draft.shapes; patch.shape = draft.shapes[0] ?? ""; }
-        if (changed.has("image_urls")) patch.image_urls = draft.image_urls;
+        const patch: { name?: string; description?: string; price_pkr?: number; sizes?: string[]; shape_options?: string[]; shape?: string; image_urls?: string[] } = {};
+        if (changed.has("name")) patch["name"] = draft.name.trim().slice(0, 100);
+        if (changed.has("description")) patch["description"] = draft.description.trim().slice(0, 1000);
+        if (changed.has("price_pkr")) patch["price_pkr"] = draft.price_pkr;
+        if (changed.has("sizes")) patch["sizes"] = draft.sizes;
+        if (changed.has("shapes")) { patch["shape_options"] = draft.shapes; patch["shape"] = draft.shapes[0] ?? ""; }
+        if (changed.has("image_urls")) patch["image_urls"] = draft.image_urls;
         const result = await supabase.from("custom_products").update(patch).eq("id", selected);
         error = result.error;
       } else {
-        const patch: Record<string, unknown> = { product_ref: selected, is_active: true };
+        const patch: { product_ref: string; name: string; description: string; price_pkr: number; sizes: string[]; shapes: string[]; image_urls: string[]; is_active: boolean } = {
+          product_ref: selected, name: draft.name, description: draft.description, price_pkr: draft.price_pkr,
+          sizes: draft.sizes, shapes: draft.shapes, image_urls: draft.image_urls, is_active: true,
+        };
         for (const field of changed) {
-          if (field === "name") patch.name = draft.name.trim().slice(0, 100);
-          if (field === "description") patch.description = draft.description.trim().slice(0, 1000);
-          if (field === "price_pkr") patch.price_pkr = draft.price_pkr;
-          if (field === "sizes") patch.sizes = draft.sizes;
-          if (field === "shapes") patch.shapes = draft.shapes;
-          if (field === "image_urls") patch.image_urls = draft.image_urls;
+          if (field === "name") patch["name"] = draft.name.trim().slice(0, 100);
+          if (field === "description") patch["description"] = draft.description.trim().slice(0, 1000);
+          if (field === "price_pkr") patch["price_pkr"] = draft.price_pkr;
+          if (field === "sizes") patch["sizes"] = draft.sizes;
+          if (field === "shapes") patch["shapes"] = draft.shapes;
+          if (field === "image_urls") patch["image_urls"] = draft.image_urls;
         }
         const result = await supabase.from("product_catalog_overrides").upsert(patch);
         error = result.error;
@@ -438,12 +441,6 @@ function Inventory() {
   };
 
   const selectedProduct = products.find((product) => product.id === selected);
-  const previewProduct = useMemo<Product | null>(() => draft ? ({
-    id: draft.id, slug: draft.id, name: draft.name, description: draft.description, price_pkr: draft.price_pkr,
-    image_url: draft.image_urls[0] ?? draft.image_url, image_urls: draft.image_urls, shape: draft.shapes[0] ?? "",
-    shapes: draft.shapes, sizes: draft.sizes, finish: draft.finish, palette: draft.palette,
-  }) : null, [draft]);
-
   return (
     <div className="max-w-3xl space-y-4">
       <h2 className="text-lg font-bold">Customize products & inventory</h2>
@@ -467,7 +464,7 @@ function Inventory() {
           </div>
           <div className="space-y-4">
             <h3 className="font-semibold">Store preview & photos</h3>
-            {previewProduct ? <article className="rounded-md border border-border bg-card p-3"><ProductGallery images={photos} name={draft.name} compact /><h4 className="mt-3 font-semibold">{draft.name}</h4><p className="mt-1 text-sm text-muted-foreground">{draft.description}</p><p className="mt-2 text-sm font-bold text-gold-deep">{formatPKR(draft.price_pkr)}</p><p className="mt-1 text-xs text-muted-foreground">{[draft.sizes.length ? `${draft.sizes.length} sizes` : "No size choices", draft.shapes.length ? draft.shapes.join(", ") : "No shape choices"].join(" · ")}</p></article> : null}
+            <article className="rounded-md border border-border bg-card p-3"><ProductGallery images={photos} name={draft.name} compact /><h4 className="mt-3 font-semibold">{draft.name}</h4><p className="mt-1 text-sm text-muted-foreground">{draft.description}</p><p className="mt-2 text-sm font-bold text-gold-deep">{formatPKR(draft.price_pkr)}</p><p className="mt-1 text-xs text-muted-foreground">{[draft.sizes.length ? `${draft.sizes.length} sizes` : "No size choices", draft.shapes.length ? draft.shapes.join(", ") : "No shape choices"].join(" · ")}</p></article>
             <div className="flex flex-wrap gap-2">{photos.map((src, index) => <div key={`${index}-${src.slice(0, 20)}`} className="relative h-20 w-20 overflow-hidden rounded-md border border-border"><img src={src} alt={`${draft.name} photo ${index + 1}`} className="h-full w-full object-cover" /><Button type="button" size="icon" variant="destructive" aria-label={`Remove photo ${index + 1}`} onClick={() => updateProduct("image_urls", photos.filter((_, photoIndex) => photoIndex !== index))} className="absolute right-0 top-0 h-7 w-7 rounded-none"><X className="h-4 w-4" aria-hidden="true" /></Button></div>)}</div>
             <label className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-md border border-border px-4 text-sm font-medium hover:bg-secondary">Add more photos<input type="file" accept="image/*" multiple className="sr-only" aria-label="Add more product photos" onChange={(event) => { void addPhotos(event.target.files); event.target.value = ""; }} /></label>
             <p className="text-xs text-muted-foreground">Up to 6 photos; images must be under 5 MB each.</p>

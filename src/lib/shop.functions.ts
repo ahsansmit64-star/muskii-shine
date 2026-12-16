@@ -73,19 +73,39 @@ export const placeShopOrder = createServerFn({ method: "POST" })
     if (usedTrx) throw new Error("This Transaction ID has already been used.");
 
     // Prices always come from the server, never from the browser.
-    const customIds = data.items.map((i) => i.productId).filter((id) => /^[0-9a-f-]{36}$/.test(id));
-    const { data: customs } = customIds.length
-      ? await supabaseAdmin.from("custom_products").select("id,name,price_pkr").in("id", customIds)
-      : { data: [] as { id: string; name: string; price_pkr: number }[] };
-    const { data: inv } = await supabaseAdmin.from("product_inventory").select("*");
-    const invMap = new Map((inv ?? []).map((r) => [r.product_ref, r]));
+    const customIds = data.items.map((item) => item.productId).filter((id) => /^[0-9a-f-]{36}$/.test(id));
+    const [{ data: customs, error: customError }, { data: overrides, error: overrideError }, { data: inv, error: inventoryError }] = await Promise.all([
+      customIds.length
+        ? supabaseAdmin.from("custom_products").select("id,name,price_pkr,sizes,shape_options").in("id", customIds)
+        : Promise.resolve({ data: [], error: null }),
+      supabaseAdmin.from("product_catalog_overrides").select("product_ref,name,description,price_pkr,sizes,shapes,image_urls,is_active").in("product_ref", data.items.map((item) => item.productId)),
+      supabaseAdmin.from("product_inventory").select("product_ref,stock,oos_sizes,oos_colors").in("product_ref", data.items.map((item) => item.productId)),
+    ]);
+    if (customError || overrideError || inventoryError) throw new Error("Could not check the current catalog and stock.");
+    const customMap = new Map((customs ?? []).map((product) => [product.id, product]));
+    const overrideMap = new Map((overrides ?? []).map((product) => [product.product_ref, product]));
+    const invMap = new Map((inv ?? []).map((row) => [row.product_ref, row]));
 
     const lines = data.items.map((item) => {
-      const product =
-        MOCK_PRODUCTS.find((p) => p.id === item.productId) ?? customs?.find((p) => p.id === item.productId);
+      const custom = customMap.get(item.productId);
+      const base = MOCK_PRODUCTS.find((p) => p.id === item.productId);
+      const override = overrideMap.get(item.productId);
+      if (override && !override.is_active) throw new Error("A product in your cart is no longer available.");
+      const product = custom ?? (base ? {
+        ...base,
+        name: override?.name ?? base.name,
+        description: override?.description ?? base.description,
+        price_pkr: override?.price_pkr ?? base.price_pkr,
+        sizes: override?.sizes ?? [],
+        shape_options: override?.shapes ?? [],
+      } : null);
       if (!product) throw new Error("A product in your cart is no longer available.");
       const stock = invMap.get(item.productId);
-      if (stock && ((stock.stock !== null && stock.stock < item.quantity) || stock.oos_sizes.includes(item.size))) {
+      const availableSizes: string[] = custom ? custom.sizes : ("sizes" in product ? product.sizes : []);
+      const availableShapes: string[] = custom ? custom.shape_options : ("shape_options" in product ? product.shape_options : []);
+      if (availableSizes.length && !availableSizes.includes(item.size)) throw new Error(`${product.name} requires a valid size selection.`);
+      if (availableShapes.length && !availableShapes.includes(item.shape)) throw new Error(`${product.name} requires a valid shape selection.`);
+      if (stock && ((stock.stock !== null && stock.stock < item.quantity) || stock.oos_sizes.includes(item.size) || stock.oos_colors.includes(item.finish))) {
         throw new Error(`${product.name} is out of stock.`);
       }
       return {
@@ -121,9 +141,8 @@ export const placeShopOrder = createServerFn({ method: "POST" })
     const discount = Math.round((subtotal * percent) / 100);
     const delivery = freeDelivery ? 0 : DELIVERY_PKR;
 
-    const { data: order, error } = await supabaseAdmin
-      .from("shop_orders")
-      .insert({
+    const { data: saved, error } = await supabaseAdmin.rpc("save_shop_order_with_stock", {
+      p_order: {
         id: data.orderKey,
         user_id: userId,
         email: (context.claims as { email?: string }).email ?? null,
@@ -144,26 +163,21 @@ export const placeShopOrder = createServerFn({ method: "POST" })
         sender_account: data.senderAccount,
         transaction_id: data.transactionId,
         payment_status: data.paymentMethod === "COD" ? "Pending (COD)" : "Submitted (Pending Verification)",
-      })
-      .select("id,total_pkr")
-      .single();
-    if (error?.code === "23505") {
-      if (error.message.includes("pkey")) throw new Error("Payment details already submitted for this order.");
-      throw new Error("This Transaction ID has already been used.");
+      },
+    });
+    if (error) {
+      if (error.code === "23505") {
+        if (error.message.includes("shop_orders_pkey")) throw new Error("Payment details already submitted for this order.");
+        if (error.message.includes("shop_orders_transaction_id_unique")) throw new Error("This Transaction ID has already been used.");
+      }
+      if (error.message.includes("out of stock")) throw new Error("This item just sold out. Please update your cart before placing the order.");
+      throw new Error("Could not save your order. Please try again.");
     }
-    if (error || !order) throw new Error("Could not save your order. Please try again.");
+    const result = saved as { id?: string; total_pkr?: number; already_submitted?: boolean } | null;
+    if (!result?.id || typeof result.total_pkr !== "number") throw new Error("Could not confirm your order. Please check My Orders before retrying.");
 
     if (voucherCode) {
       await supabaseAdmin.from("user_vouchers").update({ used: true }).eq("user_id", userId).eq("code", voucherCode);
     }
-    for (const line of lines) {
-      const stock = invMap.get(line.product_id);
-      if (stock && stock.stock !== null) {
-        await supabaseAdmin
-          .from("product_inventory")
-          .update({ stock: Math.max(0, stock.stock - line.quantity) })
-          .eq("product_ref", line.product_id);
-      }
-    }
-    return { id: order.id, total: order.total_pkr, alreadySubmitted: false };
+    return { id: result.id, total: result.total_pkr, alreadySubmitted: result.already_submitted ?? false };
   });

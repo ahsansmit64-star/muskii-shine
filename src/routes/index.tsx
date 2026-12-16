@@ -3,7 +3,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Instagram } from "lucide-react";
 import { RippleBackground } from "@/components/RippleBackground";
 import { ProductDialog } from "@/components/ProductDialog";
-import { Button } from "@/components/ui/button";
 import { MOCK_PRODUCTS, suggestFor } from "@/lib/mock-catalog";
 import { CATALOG_CHANGED_EVENT, getInventory, loadCatalogProducts } from "@/lib/mock-store";
 import { formatPKR } from "@/lib/money";
@@ -47,7 +46,7 @@ function Home() {
     return () => window.removeEventListener(CATALOG_CHANGED_EVENT, refresh);
   }, []);
 
-  const products = [...customProducts, ...MOCK_PRODUCTS];
+  const products = customProducts;
   const suggestions = selected ? suggestFor(selected, 3) : [];
 
   return (
